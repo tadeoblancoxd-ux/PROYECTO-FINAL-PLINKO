@@ -1,4 +1,4 @@
-##Qué es
+# Qué es
 
 Plinko es ese juego donde una bola cae entre filas de clavos, rebota para un lado o para el otro y termina en un casillero con un multiplicador. Algunos premian poco, otros pagan hasta 33 veces lo apostado.
 
