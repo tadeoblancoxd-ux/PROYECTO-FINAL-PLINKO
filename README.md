@@ -1,56 +1,48 @@
-# Plinko (dinero ficticio) - Proyecto escolar
+##Qué es
 
-Juego tipo Plinko hecho con HTML, CSS y JavaScript puro (ES modules) + Supabase (Auth y Postgres). El sorteo de cada jugada y el control del bono se hacen en el servidor (funciones de Postgres), no en el navegador.
+Plinko es ese juego donde una bola cae entre filas de clavos, rebota para un lado o para el otro y termina en un casillero con un multiplicador. Algunos premian poco, otros pagan hasta 33 veces lo apostado.
 
-## Archivos del proyecto
+Esta versión tiene cuentas de usuario, saldo propio y un ranking global para ver quién la juntó en pala. Todo con monedas virtuales: acá no se pierde ni se gana plata real.
 
-- `index.html`: estructura de la página (login/registro y vista del juego: tablero, controles, historial y ranking).
-- `css/style.css`: estilos mobile-first, tema oscuro y layout responsive (celular en vertical y escritorio).
-- `js/config.js`: constantes `SUPABASE_URL` y `SUPABASE_ANON_KEY` que tenés que completar con los datos de tu proyecto.
-- `js/app.js`: lógica del front: autenticación (usuario -> email ficticio), carga de perfil y multiplicadores desde la base, llamadas a las funciones RPC, animación del tablero/canvas siguiendo el camino devuelto por el servidor, bono con cuenta regresiva sincronizada, historial y leaderboard.
-- `supabase/schema.sql`: script completo de base de datos (tablas `perfiles`, `multiplicadores`, `jugadas`, trigger de alta de perfil, funciones `jugar_plinko`, `reclamar_bono`, `segundos_para_reclamar`, `obtener_leaderboard`, permisos y políticas RLS).
-- `README.md`: este archivo con los pasos para correrlo.
+Características
+Cuenta propia. Te registrás con usuario y contraseña, sin mails ni vueltas.
+Tablero de 12 filas. 13 casilleros con multiplicadores de x0,3 a x33.
+Apuesta a tu manera. Elegís el monto o usás ½, 2× y Máx. Podés lanzar varias bolas seguidas.
+Bono cada 3 minutos. Reclamás 100 monedas gratis, así nunca te quedás sin juego.
+Ranking top 10. Los jugadores con más saldo, con tu fila resaltada.
+Historial. Tus últimas jugadas, con lo que ganaste o perdiste en cada una.
+Hecho para el celular. Se juega cómodo en vertical, y también en la compu.
+Cómo se juega
+Creá tu cuenta y arrancás con 1000 monedas.
+Elegí cuánto apostar y tirá la bola.
+Mirá dónde cae. El casillero define el multiplicador que se aplica a tu apuesta.
+Si te quedás corto, reclamá el bono y volvé a la carga.
+Las probabilidades
 
-## Pasos para hacerlo funcionar
+En cada clavo la bola va 50% a la izquierda y 50% a la derecha. Después de 12 clavos, la mayoría termina en el centro y muy pocas llegan a los extremos: es una campana de Gauss en acción.
 
-### 1) Crear el proyecto y pegar el schema en Supabase
+x33   ▏ 0,02%   (cada extremo)
+x11   ▏ 0,29%
+x4    █ 1,6%
+x2    █████ 5,4%
+x1,1  ████████████ 12,1%
+x0,6  ███████████████████ 19,3%
+x0,3  ███████████████████████ 22,6%   (centro)
 
-1. Entrá a [supabase.com](https://supabase.com), creá una cuenta (si no tenés) y un proyecto nuevo.
-2. En el panel del proyecto, andá a **Authentication -> Providers -> Email** y desactivá **"Confirm email"** (así el registro con usuario/contraseña funciona directo, sin verificación de correo, usando el truco `usuario@plinko-app.com`).
-3. Andá a **SQL Editor**, creá una query nueva, pegá todo el contenido de `supabase/schema.sql` y ejecutalo (Run). Esto crea las tablas, inserta los multiplicadores, define el trigger, las funciones y las políticas de seguridad (RLS).
+Los premios grandes existen pero son raros. Los multiplicadores están calibrados para que, a la larga, se recupere cerca del 99% de lo apostado (retorno esperado de ~0,99), igual que en un Plinko de verdad.
 
-### 2) Completar `js/config.js`
+Juego limpio
 
-1. En Supabase, andá a **Project Settings -> API**.
-2. Copiá la **Project URL** y la clave **anon public**.
-3. Abrí `js/config.js` y reemplazá los valores:
+Ni la bola ni el saldo se manejan desde el navegador, así que no se puede hacer trampa:
 
-```js
-export const SUPABASE_URL = "https://TU-PROYECTO.supabase.co";
-export const SUPABASE_ANON_KEY = "TU_ANON_KEY";
-```
+El resultado de cada tirada lo decide el servidor. La página solo anima lo que ya se sorteó.
+El saldo está protegido. Nadie puede editarlo a mano, ni gastar más de lo que tiene aunque apriete "Jugar" mil veces seguidas.
+El bono usa la hora del servidor. Cambiar el reloj de tu compu o celular no sirve de nada.
+Hecho con
+	
+Front-end	HTML, CSS y JavaScript puro, con el tablero dibujado en canvas
+Base de datos y login	Supabase (PostgreSQL + Auth)
+Publicación	GitHub Pages
+Sobre el proyecto
 
-> La clave `anon` es pública (el front la usa). La seguridad del saldo y las jugadas depende de RLS y de las funciones en la base, no de ocultar esta clave.
-
-### 3) Subirlo a GitHub y activar GitHub Pages
-
-1. Creá un repositorio nuevo en GitHub y subí todos los archivos del proyecto (manteniendo la estructura de carpetas `css/`, `js/`, `supabase/`).
-   - Podés hacerlo desde la web ("Upload files") o con Git:
-     ```bash
-     git init
-     git add .
-     git commit -m "Plinko escolar"
-     git branch -M main
-     git remote add origin https://github.com/TU-USUARIO/TU-REPO.git
-     git push -u origin main
-     ```
-2. En el repositorio, andá a **Settings -> Pages**.
-3. En **Build and deployment -> Source** elegí **Deploy from a branch**.
-4. Seleccioná la rama `main` y la carpeta `/ (root)` y guardá.
-5. Esperá unos instantes: GitHub te va a mostrar la URL pública (por ejemplo `https://tu-usuario.github.io/tu-repo/`). Abrila para probar el juego.
-
-## Notas
-
-- Es dinero ficticio, proyecto escolar sin valor real.
-- Para cambiar los multiplicadores no hace falta tocar el código: se editan en la tabla `multiplicadores` de la base de datos.
-- Si probás en local, abrí el proyecto con un servidor estático (por ejemplo la extensión "Live Server" de VS Code), ya que los módulos ES no funcionan bien abriendo el HTML directo con `file://`. En GitHub Pages funciona sin cambios.
+Proyecto final escolar: un sitio web conectado a una base de datos online, desarrollado con ayuda de IA. Todo el dinero del juego es ficticio y no tiene ningún valor real.
