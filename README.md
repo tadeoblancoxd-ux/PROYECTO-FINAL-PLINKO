@@ -46,3 +46,5 @@ Publicación	GitHub Pages
 Sobre el proyecto
 
 Proyecto final escolar: un sitio web conectado a una base de datos online, desarrollado con ayuda de IA. Todo el dinero del juego es ficticio y no tiene ningún valor real.
+
+https://tadeoblancoxd-ux.github.io/PROYECTO-FINAL-PLINKO/
