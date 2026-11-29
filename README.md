@@ -1,50 +1,64 @@
-# Qué es
+# Plinko (dinero ficticio) - Proyecto escolar
 
-Plinko es ese juego donde una bola cae entre filas de clavos, rebota para un lado o para el otro y termina en un casillero con un multiplicador. Algunos premian poco, otros pagan hasta 33 veces lo apostado.
+Juego tipo Plinko hecho con HTML, CSS y JavaScript puro (ES modules) + Supabase (Auth y Postgres). El sorteo de cada jugada, el bono y las compras de la tienda se hacen en el servidor (funciones de Postgres/RPC), no en el navegador.
 
-Esta versión tiene cuentas de usuario, saldo propio y un ranking global para ver quién la juntó en pala. Todo con monedas virtuales: acá no se pierde ni se gana plata real.
+## Archivos del proyecto
 
-Características
-Cuenta propia. Te registrás con usuario y contraseña, sin mails ni vueltas.
-Tablero de 12 filas. 13 casilleros con multiplicadores de x0,3 a x33.
-Apuesta a tu manera. Elegís el monto o usás ½, 2× y Máx. Podés lanzar varias bolas seguidas.
-Bono cada 3 minutos. Reclamás 100 monedas gratis, así nunca te quedás sin juego.
-Ranking top 10. Los jugadores con más saldo, con tu fila resaltada.
-Historial. Tus últimas jugadas, con lo que ganaste o perdiste en cada una.
-Hecho para el celular. Se juega cómodo en vertical, y también en la compu.
-Cómo se juega
-Creá tu cuenta y arrancás con 1000 monedas.
-Elegí cuánto apostar y tirá la bola.
-Mirá dónde cae. El casillero define el multiplicador que se aplica a tu apuesta.
-Si te quedás corto, reclamá el bono y volvé a la carga.
-Las probabilidades
+- `index.html`: estructura de la página (login/registro, vista del juego: tablero, controles, historial, ranking, y modal de tienda).
+- `css/style.css`: estilos mobile-first, tema oscuro y layout responsive (celular en vertical y escritorio), incluyendo la tienda.
+- `js/config.js`: constantes `SUPABASE_URL` y `SUPABASE_ANON_KEY` que tenés que completar con los datos de tu proyecto.
+- `js/app.js`: lógica del front: autenticación (usuario -> email ficticio), carga de perfil/multiplicadores/tienda desde la base, llamadas RPC, animación del tablero/canvas siguiendo el camino devuelto por el servidor, bono con cuenta regresiva sincronizada, historial, leaderboard y tienda (comprar/equipar fondos y bolas).
+- `supabase/schema.sql`: script base de datos principal (tablas `perfiles`, `multiplicadores`, `jugadas`, trigger de alta, funciones `jugar_plinko`, `reclamar_bono`, `segundos_para_reclamar`, `obtener_leaderboard`, permisos y RLS).
+- `supabase/shop.sql`: script de la tienda (tablas `items` y `user_items`, columnas de equipamiento en `perfiles`, semilla de 6 fondos y 6 bolas, funciones RPC `comprar_item` y `equipar_item`, permisos y RLS). No borra datos.
+- `README.md`: este archivo con los pasos para correrlo.
 
-En cada clavo la bola va 50% a la izquierda y 50% a la derecha. Después de 12 clavos, la mayoría termina en el centro y muy pocas llegan a los extremos: es una campana de Gauss en acción.
+## Pasos para hacerlo funcionar
 
-x33   ▏ 0,02%   (cada extremo)
-x11   ▏ 0,29%
-x4    █ 1,6%
-x2    █████ 5,4%
-x1,1  ████████████ 12,1%
-x0,6  ███████████████████ 19,3%
-x0,3  ███████████████████████ 22,6%   (centro)
+### 1) Crear el proyecto y pegar el SQL en Supabase
 
-Los premios grandes existen pero son raros. Los multiplicadores están calibrados para que, a la larga, se recupere cerca del 99% de lo apostado (retorno esperado de ~0,99), igual que en un Plinko de verdad.
+1. Entrá a [supabase.com](https://supabase.com), creá una cuenta (si no tenés) y un proyecto nuevo.
+2. En el panel del proyecto, andá a **Authentication -> Providers -> Email** y desactivá **"Confirm email"** (así el registro con usuario/contraseña funciona directo, sin verificación de correo, usando el truco `usuario@plinko-app.com`).
+3. Andá a **SQL Editor**, creá una query nueva, pegá todo el contenido de `supabase/schema.sql` y ejecutalo (Run).
+4. En el mismo **SQL Editor**, creá otra query (o usá la misma), pegá todo el contenido de `supabase/shop.sql` y ejecutalo (Run). Esto crea la tienda, los ítems, las funciones de compra/equipamiento y las políticas RLS.
 
-Juego limpio
+### 2) Completar `js/config.js`
 
-Ni la bola ni el saldo se manejan desde el navegador, así que no se puede hacer trampa:
+1. En Supabase, andá a **Project Settings -> API**.
+2. Copiá la **Project URL** y la clave **anon public**.
+3. Abrí `js/config.js` y reemplazá los valores:
 
-El resultado de cada tirada lo decide el servidor. La página solo anima lo que ya se sorteó.
-El saldo está protegido. Nadie puede editarlo a mano, ni gastar más de lo que tiene aunque apriete "Jugar" mil veces seguidas.
-El bono usa la hora del servidor. Cambiar el reloj de tu compu o celular no sirve de nada.
-Hecho con
-	
-Front-end	HTML, CSS y JavaScript puro, con el tablero dibujado en canvas
-Base de datos y login	Supabase (PostgreSQL + Auth)
-Publicación	GitHub Pages
-Sobre el proyecto
+```js
+export const SUPABASE_URL = "https://TU-PROYECTO.supabase.co";
+export const SUPABASE_ANON_KEY = "TU_ANON_KEY";
+```
 
-Proyecto final escolar: un sitio web conectado a una base de datos online, desarrollado con ayuda de IA. Todo el dinero del juego es ficticio y no tiene ningún valor real.
+> La clave `anon` es pública (el front la usa). La seguridad del saldo, jugadas y compras depende de RLS y de las funciones RPC en la base, no de ocultar esta clave.
 
-https://tadeoblancoxd-ux.github.io/PROYECTO-FINAL-PLINKO/
+### 3) Subirlo a GitHub y activar GitHub Pages
+
+1. Creá un repositorio nuevo en GitHub y subí todos los archivos del proyecto (manteniendo la estructura de carpetas `css/`, `js/`, `supabase/`).
+   - Podés hacerlo desde la web ("Upload files") o con Git:
+     ```bash
+     git init
+     git add .
+     git commit -m "Plinko escolar"
+     git branch -M main
+     git remote add origin https://github.com/TU-USUARIO/TU-REPO.git
+     git push -u origin main
+     ```
+2. En el repositorio, andá a **Settings -> Pages**.
+3. En **Build and deployment -> Source** elegí **Deploy from a branch**.
+4. Seleccioná la rama `main` y la carpeta `/ (root)` y guardá.
+5. Esperá unos instantes: GitHub te va a mostrar la URL pública (por ejemplo `https://tu-usuario.github.io/tu-repo/`). Abrila para probar el juego.
+
+## Tienda
+
+- **Fondos y bolas:** se compran con monedas virtuales. Los ítems comprados quedan guardados en la cuenta (`user_items`) y no se pueden comprar dos veces.
+- **Equipamiento:** se puede equipar un fondo y una bola a la vez. Se guarda en el perfil (`fondo_equipado`, `bola_equipada`) y se aplica al tablero al entrar al juego, desde cualquier dispositivo.
+- **Seguridad:** la compra se hace por la RPC `comprar_item` (verifica saldo, descuenta y registra en una sola transacción con bloqueo de fila). El equipamiento se hace por `equipar_item` (solo permite equipar ítems que el usuario posee). El navegador no puede modificar el saldo ni insertar compras directamente gracias a RLS.
+
+## Notas
+
+- Es dinero ficticio, proyecto escolar sin valor real.
+- Para cambiar los multiplicadores no hace falta tocar el código: se editan en la tabla `multiplicadores` de la base de datos.
+- Si probás en local, abrí el proyecto con un servidor estático (por ejemplo la extensión "Live Server" de VS Code, o `powershell -ExecutionPolicy Bypass -File serve.ps1`), ya que los módulos ES no funcionan bien abriendo el HTML directo con `file://`. En GitHub Pages funciona sin cambios.

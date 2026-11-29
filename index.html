@@ -63,6 +63,10 @@
       </section>
 
       <section class="panel panel-controls" aria-label="Controles">
+        <div class="shop-open-box">
+          <button id="shop-btn" class="btn btn-secondary btn-shop" type="button">Tienda</button>
+        </div>
+
         <div class="claim-box">
           <button id="claim-btn" class="btn btn-claim" type="button" disabled>Reclamar 100</button>
           <p class="claim-note">Bono gratis cada 3 minutos.</p>
@@ -104,6 +108,24 @@
     <footer class="footer">
       <p>Dinero ficticio. Proyecto escolar sin valor real.</p>
     </footer>
+  </div>
+
+  <!-- Modal tienda -->
+  <div id="shop-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" id="shop-backdrop"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+      <div class="modal-head">
+        <h2 id="shop-title" class="section-title">Tienda</h2>
+        <button id="shop-close" class="btn btn-ghost modal-close" type="button" aria-label="Cerrar">Cerrar</button>
+      </div>
+      <p class="shop-balance">Tu saldo: <span id="shop-saldo" class="mono">—</span></p>
+      <div class="tabs shop-tabs" role="tablist">
+        <button id="shop-tab-fondos" class="tab active" type="button" role="tab" aria-selected="true">Fondos</button>
+        <button id="shop-tab-bolas" class="tab" type="button" role="tab" aria-selected="false">Bolas</button>
+      </div>
+      <p id="shop-msg" class="msg" role="status"></p>
+      <div id="shop-grid" class="shop-grid"></div>
+    </div>
   </div>
 
   <script type="module" src="js/app.js"></script>

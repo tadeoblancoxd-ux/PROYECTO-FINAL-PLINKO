@@ -27,6 +27,16 @@ const state = {
   animating: false,
   leaderboardTimer: null,
   claimTimer: null,
+  shop: {
+    items: [],
+    owned: new Set(),
+    equippedFondo: null,
+    equippedBola: null,
+    fondoStyle: { bg: "#0f212e", bg2: "#132735", pegs: "#4a6275", border: "#213743" },
+    bolaStyle: { color: "#f0c040", stroke: "#ffe08a" },
+    tab: "fondo",
+    loading: false,
+  },
 };
 
 // --- Referencias al DOM ---
@@ -55,6 +65,15 @@ const leaderboardBody = $("leaderboard-body");
 const multipliersEl = $("multipliers");
 const canvas = $("board");
 const ctx = canvas.getContext("2d");
+const shopBtn = $("shop-btn");
+const shopModal = $("shop-modal");
+const shopBackdrop = $("shop-backdrop");
+const shopClose = $("shop-close");
+const shopGrid = $("shop-grid");
+const shopMsg = $("shop-msg");
+const shopSaldo = $("shop-saldo");
+const shopTabFondos = $("shop-tab-fondos");
+const shopTabBolas = $("shop-tab-bolas");
 
 // --- Utilidades ---
 function round2(n) {
@@ -176,19 +195,32 @@ async function initSession() {
   state.user = session.user;
   state.pendingBalls = 0;
   showGame();
-  await Promise.all([cargarMultiplicadores(), cargarPerfil(), syncClaim(), cargarHistorial(), cargarLeaderboard()]);
+  await Promise.all([cargarMultiplicadores(), cargarPerfil(), cargarTienda(), syncClaim(), cargarHistorial(), cargarLeaderboard()]);
   currentUserEl.textContent = state.perfil ? state.perfil.username : "";
+  aplicarEquipados();
   startTimers();
   resizeBoard();
   draw();
 }
 
 async function cargarPerfil() {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("perfiles")
-    .select("username, saldo")
+    .select("username, saldo, fondo_equipado, bola_equipada")
     .eq("id", state.user.id)
     .single();
+
+  // Compatibilidad si todavía no se ejecutó shop.sql
+  if (error) {
+    const fallback = await supabase
+      .from("perfiles")
+      .select("username, saldo")
+      .eq("id", state.user.id)
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) {
     setGameMsg("No se pudo cargar tu perfil. Revisá tu conexión.", "error");
     return;
@@ -196,16 +228,19 @@ async function cargarPerfil() {
   state.perfil = data;
   const saldoReal = round2(data.saldo);
   state.serverSaldo = saldoReal;
-  // Solo pisar el saldo visible si no hay bolas en juego (sincronización final)
   if (state.pendingBalls === 0) {
     state.saldo = saldoReal;
     actualizarSaldoUI();
   }
   currentUserEl.textContent = data.username;
+  state.shop.equippedFondo = data.fondo_equipado || null;
+  state.shop.equippedBola = data.bola_equipada || null;
+  aplicarEquipados();
 }
 
 function actualizarSaldoUI() {
   saldoEl.textContent = formatMoney(state.saldo);
+  if (shopSaldo) shopSaldo.textContent = formatMoney(state.saldo);
 }
 
 async function cargarMultiplicadores() {
@@ -429,8 +464,16 @@ function computeGeometry(w, h) {
 
 function drawBoardBase() {
   const { w, h } = state.board;
+  const f = state.shop.fondoStyle;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#4a6275";
+  // Fondo del tablero (degradado suave)
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, f.bg2 || f.bg);
+  grad.addColorStop(1, f.bg);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = f.pegs || "#4a6275";
   for (let r = 0; r < FILAS; r++) {
     const y = state.board.rowYs[r];
     for (const x of state.board.pegXs[r]) {
@@ -446,8 +489,13 @@ function draw() {
   for (const b of state.balls) {
     ctx.beginPath();
     ctx.arc(b.x, b.y, state.board.ballR, 0, Math.PI * 2);
-    ctx.fillStyle = b.color || "#f0c040";
+    ctx.fillStyle = b.color || state.shop.bolaStyle.color || "#f0c040";
     ctx.fill();
+    if (b.stroke) {
+      ctx.strokeStyle = b.stroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
 }
 
@@ -461,7 +509,8 @@ function lanzarBola(info) {
     x: startX,
     y: startY,
     currentX: startX,
-    color: "#f0c040",
+    color: state.shop.bolaStyle.color || "#f0c040",
+    stroke: state.shop.bolaStyle.stroke || null,
     settled: false,
   };
   let cx = startX;
@@ -604,6 +653,223 @@ function stopTimers() {
   if (state.claimTimer) { clearInterval(state.claimTimer); state.claimTimer = null; }
   if (state.leaderboardTimer) { clearInterval(state.leaderboardTimer); state.leaderboardTimer = null; }
 }
+
+// --- Tienda ---
+function setShopMsg(text, type = "") {
+  shopMsg.textContent = text || "";
+  shopMsg.className = "msg" + (type ? " msg-" + type : "");
+}
+
+async function cargarTienda() {
+  // Carga ítems y compras del usuario
+  const [itemsRes, ownedRes] = await Promise.all([
+    supabase.from("items").select("id, nombre, tipo, precio, estilo").eq("activo", true).order("precio").order("id"),
+    supabase.from("user_items").select("item_id").eq("user_id", state.user.id),
+  ]);
+
+  if (itemsRes.error) {
+    console.error("Error cargando tienda:", itemsRes.error.message);
+    state.shop.items = [];
+  } else {
+    state.shop.items = itemsRes.data || [];
+  }
+
+  state.shop.owned = new Set((ownedRes.data || []).map((r) => Number(r.item_id)));
+  // Los ítems gratis deben contar como poseídos aunque falte el registro
+  state.shop.items.forEach((it) => { if (Number(it.precio) === 0) state.shop.owned.add(Number(it.id)); });
+  aplicarEquipados();
+}
+
+function aplicarEquipados() {
+  const fondo = state.shop.items.find((i) => Number(i.id) === Number(state.shop.equippedFondo));
+  const bola = state.shop.items.find((i) => Number(i.id) === Number(state.shop.equippedBola));
+  if (fondo && fondo.estilo) state.shop.fondoStyle = { ...state.shop.fondoStyle, ...fondo.estilo };
+  if (bola && bola.estilo) state.shop.bolaStyle = { ...state.shop.bolaStyle, ...bola.estilo };
+  // Actualizar borde del canvas para acompañar el fondo
+  if (canvas) canvas.style.borderColor = state.shop.fondoStyle.border || "#213743";
+  if (state.board.w > 0) draw();
+}
+
+function abrirTienda() {
+  state.shop.tab = "fondo";
+  shopTabFondos.classList.add("active");
+  shopTabBolas.classList.remove("active");
+  shopTabFondos.setAttribute("aria-selected", "true");
+  shopTabBolas.setAttribute("aria-selected", "false");
+  setShopMsg("");
+  shopSaldo.textContent = formatMoney(state.saldo);
+  renderTienda();
+  shopModal.classList.remove("hidden");
+  shopModal.setAttribute("aria-hidden", "false");
+}
+
+function cerrarTienda() {
+  shopModal.classList.add("hidden");
+  shopModal.setAttribute("aria-hidden", "true");
+}
+
+function renderTienda() {
+  shopSaldo.textContent = formatMoney(state.saldo);
+  shopGrid.innerHTML = "";
+  const items = state.shop.items.filter((i) => i.tipo === state.shop.tab);
+  items.forEach((item) => {
+    const id = Number(item.id);
+    const owned = state.shop.owned.has(id);
+    const equipped = (item.tipo === "fondo" && Number(state.shop.equippedFondo) === id)
+      || (item.tipo === "bola" && Number(state.shop.equippedBola) === id);
+
+    const card = document.createElement("article");
+    card.className = "shop-card" + (equipped ? " equipped" : "");
+
+    const preview = document.createElement("div");
+    preview.className = "shop-preview";
+    if (item.tipo === "fondo") {
+      preview.appendChild(crearPreviewFondo(item.estilo || {}));
+    } else {
+      preview.appendChild(crearPreviewBola(item.estilo || {}));
+    }
+
+    const name = document.createElement("div");
+    name.className = "shop-name";
+    name.textContent = item.nombre;
+
+    const price = document.createElement("div");
+    price.className = "shop-price";
+    price.textContent = owned ? (equipped ? "Equipado" : "Comprado") : `${formatMoney(item.precio)} monedas`;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn";
+    if (equipped) {
+      btn.className += " btn-equipped";
+      btn.textContent = "Equipado";
+      btn.disabled = true;
+    } else if (owned) {
+      btn.className += " btn-equip";
+      btn.textContent = "Equipar";
+      btn.addEventListener("click", () => equiparItem(id, btn));
+    } else {
+      btn.className += " btn-buy";
+      btn.textContent = `Comprar`;
+      btn.addEventListener("click", () => comprarItem(id, btn));
+    }
+
+    card.append(preview, name, price, btn);
+    shopGrid.appendChild(card);
+  });
+}
+
+function crearPreviewFondo(estilo) {
+  const c = document.createElement("canvas");
+  c.width = 240;
+  c.height = 150;
+  const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, estilo.bg2 || estilo.bg || "#0f212e");
+  grad.addColorStop(1, estilo.bg || "#0f212e");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = estilo.pegs || "#4a6275";
+  const rows = 4;
+  for (let r = 0; r < rows; r++) {
+    const y = 30 + r * 28;
+    const count = r + 3;
+    const spacing = 28;
+    const rowW = (count - 1) * spacing;
+    const startX = (c.width - rowW) / 2;
+    for (let p = 0; p < count; p++) {
+      g.beginPath();
+      g.arc(startX + p * spacing, y, 3, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  return c;
+}
+
+function crearPreviewBola(estilo) {
+  const wrap = document.createElement("div");
+  wrap.className = "ball-preview";
+  wrap.style.background = "#0f212e";
+  const dot = document.createElement("span");
+  dot.style.background = estilo.color || "#f0c040";
+  dot.style.boxShadow = `inset -4px -4px 0 rgba(0,0,0,0.15), 0 0 0 3px ${estilo.stroke || "transparent"}`;
+  wrap.appendChild(dot);
+  return wrap;
+}
+
+async function comprarItem(itemId, btn) {
+  if (state.shop.loading) return;
+  const item = state.shop.items.find((i) => Number(i.id) === Number(itemId));
+  if (!item) return;
+  if (state.saldo < Number(item.precio)) {
+    setShopMsg("No te alcanza el saldo para comprar este ítem.", "error");
+    return;
+  }
+
+  state.shop.loading = true;
+  btn.disabled = true;
+  setShopMsg("");
+  try {
+    const { data, error } = await supabase.rpc("comprar_item", { p_item_id: itemId });
+    if (error) throw error;
+    state.shop.owned.add(Number(itemId));
+    state.serverSaldo = round2(data.saldo_nuevo);
+    // Restar del visible para respetar apuestas en curso
+    state.saldo = round2(state.saldo - Number(item.precio));
+    if (state.saldo < 0) state.saldo = 0;
+    actualizarSaldoUI();
+    setShopMsg(`Compraste "${item.nombre}".`, "ok");
+    renderTienda();
+  } catch (err) {
+    const msg = (err && err.message) || "";
+    if (msg.includes("No te alcanza el saldo")) setShopMsg("No te alcanza el saldo para comprar este ítem.", "error");
+    else if (msg.includes("Ya tenés este ítem")) { state.shop.owned.add(Number(itemId)); setShopMsg("Ya tenés este ítem.", "error"); renderTienda(); }
+    else setShopMsg("No se pudo completar la compra. Revisá tu conexión.", "error");
+  } finally {
+    state.shop.loading = false;
+  }
+}
+
+async function equiparItem(itemId, btn) {
+  if (state.shop.loading) return;
+  const item = state.shop.items.find((i) => Number(i.id) === Number(itemId));
+  if (!item) return;
+
+  state.shop.loading = true;
+  btn.disabled = true;
+  setShopMsg("");
+  try {
+    const { data, error } = await supabase.rpc("equipar_item", { p_item_id: itemId });
+    if (error) throw error;
+    if (data.tipo === "fondo") state.shop.equippedFondo = Number(itemId);
+    if (data.tipo === "bola") state.shop.equippedBola = Number(itemId);
+    aplicarEquipados();
+    setShopMsg(`Equipaste "${item.nombre}".`, "ok");
+    renderTienda();
+  } catch (err) {
+    const msg = (err && err.message) || "";
+    if (msg.includes("No tenés este ítem")) setShopMsg("Primero tenés que comprar este ítem.", "error");
+    else setShopMsg("No se pudo equipar el ítem. Revisá tu conexión.", "error");
+  } finally {
+    state.shop.loading = false;
+  }
+}
+
+shopBtn.addEventListener("click", abrirTienda);
+shopClose.addEventListener("click", cerrarTienda);
+shopBackdrop.addEventListener("click", cerrarTienda);
+shopTabFondos.addEventListener("click", () => {
+  state.shop.tab = "fondo";
+  shopTabFondos.classList.add("active"); shopTabBolas.classList.remove("active");
+  shopTabFondos.setAttribute("aria-selected", "true"); shopTabBolas.setAttribute("aria-selected", "false");
+  setShopMsg(""); renderTienda();
+});
+shopTabBolas.addEventListener("click", () => {
+  state.shop.tab = "bola";
+  shopTabBolas.classList.add("active"); shopTabFondos.classList.remove("active");
+  shopTabBolas.setAttribute("aria-selected", "true"); shopTabFondos.setAttribute("aria-selected", "false");
+  setShopMsg(""); renderTienda();
+});
 
 // --- Eventos globales y arranque ---
 window.addEventListener("resize", () => {
